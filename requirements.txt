@@ -1,0 +1,13 @@
+fastapi>=0.115
+uvicorn>=0.32
+python-multipart>=0.0.12
+pymupdf>=1.24,<2
+pdfplumber>=0.11
+pytesseract>=0.3.13
+opencv-python-headless>=4.10
+pillow>=12.2,<13
+openpyxl>=3.1
+llama-index-core>=0.12
+liteparse==2.22.0
+python-docx>=1.1
+pytest>=8.3

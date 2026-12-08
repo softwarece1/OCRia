@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Document extractor</title>
+  <style>
+    :root {
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --paper: #f3efe6;
+      --card: #fffdf8;
+      --line: #e2dacb;
+      --green: #1f4e3d;
+      --green-2: #2f6b55;
+      --warn: #8a4b12;
+      --warn-bg: #f8ead7;
+      --danger: #8d2b2b;
+      --danger-bg: #f8e4e0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Candara, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    header, main { width: min(1240px, calc(100% - 40px)); margin: 0 auto; }
+    header { padding: 28px 0 8px; }
+    h1 { font-size: 1.7rem; font-weight: 650; margin: 0 0 6px; letter-spacing: -0.02em; }
+    .lede { margin: 0; color: var(--muted); }
+    .banner {
+      margin-top: 16px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--warn-bg);
+      color: var(--warn);
+      display: none;
+    }
+    .panel {
+      margin: 18px 0;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .drop {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 148px;
+      border: 1.5px dashed #c9bfae;
+      border-radius: 12px;
+      padding: 22px 16px;
+      text-align: center;
+      background: #faf7f1;
+      cursor: pointer;
+    }
+    .drop:hover, .drop.over, .drop.has-file {
+      border-color: var(--green);
+      background: #eef5f1;
+    }
+    .drop.has-file { border-style: solid; }
+    .drop strong { font-size: 1.05rem; }
+    .drop .hint { color: var(--muted); font-size: 0.92rem; }
+    .mark {
+      width: 36px;
+      height: 36px;
+      margin-bottom: 4px;
+      border-radius: 999px;
+      background: #e7f0eb;
+      color: var(--green);
+      font-size: 1.15rem;
+      line-height: 36px;
+    }
+    .drop input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      border: 0;
+    }
+    .actions { display: flex; gap: 8px; margin: 12px 0 0; }
+    button, .downloads a {
+      appearance: none;
+      border: 0;
+      background: var(--green);
+      color: white;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+    }
+    button.secondary, .downloads a.secondary {
+      background: transparent;
+      color: var(--green);
+      border: 1px solid var(--green-2);
+    }
+    button[disabled] { opacity: 0.55; cursor: default; }
+    .downloads { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    progress { width: 100%; height: 10px; }
+    .meta { color: var(--muted); font-size: 0.92rem; margin: 8px 0 0; }
+    .error { background: var(--danger-bg); color: var(--danger); padding: 10px 12px; border-radius: 8px; }
+    .preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .preview-head h2 { margin: 0; }
+    .toggle { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.92rem; cursor: pointer; user-select: none; }
+    .line { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; }
+    .line .text { flex: 1; min-width: 0; }
+    button.copy-btn {
+      flex: none;
+      opacity: 0;
+      background: white;
+      color: var(--green);
+      border: 1px solid var(--green-2);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 0.75rem;
+      line-height: 1.4;
+    }
+    .line:hover button.copy-btn,
+    tr:hover td.row-tool button.copy-btn,
+    th:hover button.copy-btn { opacity: 1; }
+    body.click-copy button.copy-btn { display: none; }
+    body.click-copy .copyable { cursor: copy; }
+    body.click-copy .copyable:hover { background: #eef5f1; }
+    td.row-tool, th.row-tool {
+      width: 52px;
+      padding: 4px;
+      border: none;
+      background: transparent;
+      color: inherit;
+      vertical-align: middle;
+    }
+    th .copyable, td .copyable { display: inline; }
+    #toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(8px);
+      background: var(--ink);
+      color: white;
+      border-radius: 8px;
+      padding: 8px 14px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    article { margin: 0 0 12px; }
+    h2, h3, h4 { margin: 0 0 6px; }
+    h2 { font-size: 1.35rem; }
+    h3 { font-size: 1.15rem; }
+    h4 { font-size: 1rem; }
+    p, td, th { white-space: pre-wrap; }
+    p { margin: 0; line-height: 1.45; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; background: white; }
+    th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #1f4e3d; color: white; font-weight: 600; }
+    .empty { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Document extractor</h1>
+    <p class="lede">Extract headings, text, and tables from a PDF, Excel, or Word file.</p>
+    <div id="banner" class="banner"></div>
+  </header>
+  <main>
+    <section class="panel">
+      <form id="form">
+        <label id="drop" class="drop" for="file">
+          <span class="mark" aria-hidden="true">+</span>
+          <strong id="drop-title">Drop a file here</strong>
+          <span id="drop-hint" class="hint">or click to browse · PDF, Excel, Word</span>
+          <input id="file" type="file" accept=".pdf,.xlsx,.xlsm,.docx,application/pdf">
+        </label>
+        <p class="actions">
+          <button id="submit" type="submit">Extract</button>
+          <button id="reset" type="button" class="secondary">Reset</button>
+        </p>
+      </form>
+      <div id="status"></div>
+    </section>
+    <section id="preview" class="panel" hidden>
+      <div class="preview-head">
+        <h2>Preview</h2>
+        <label class="toggle"><input id="click-copy" type="checkbox"> Click to copy</label>
+      </div>
+      <div id="results"></div>
+    </section>
+    <div id="toast" role="status"></div>
+  </main>
+  <script>
+    const form = document.getElementById("form");
+    const fileInput = document.getElementById("file");
+    const drop = document.getElementById("drop");
+    const dropTitle = document.getElementById("drop-title");
+    const dropHint = document.getElementById("drop-hint");
+    const reset = document.getElementById("reset");
+    const submit = document.getElementById("submit");
+    const statusEl = document.getElementById("status");
+    const preview = document.getElementById("preview");
+    const results = document.getElementById("results");
+    const banner = document.getElementById("banner");
+    const clickCopy = document.getElementById("click-copy");
+    const toastEl = document.getElementById("toast");
+
+    fetch("/api/health").then((response) => response.json()).then((health) => {
+      if (!health.ocria) {
+        banner.style.display = "block";
+        banner.textContent = health.message;
+      }
+    }).catch(() => {});
+
+    let pollToken = 0;
+    let toastTimer = 0;
+    clickCopy.checked = localStorage.getItem("click-copy") === "1";
+    document.body.classList.toggle("click-copy", clickCopy.checked);
+    clickCopy.addEventListener("change", () => {
+      localStorage.setItem("click-copy", clickCopy.checked ? "1" : "0");
+      document.body.classList.toggle("click-copy", clickCopy.checked);
+    });
+
+    fileInput.addEventListener("change", showFile);
+    reset.addEventListener("click", clearAll);
+
+    drop.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      drop.classList.add("over");
+    });
+    drop.addEventListener("dragleave", (event) => {
+      if (!drop.contains(event.relatedTarget)) drop.classList.remove("over");
+    });
+    drop.addEventListener("drop", (event) => {
+      event.preventDefault();
+      drop.classList.remove("over");
+      if (event.dataTransfer.files.length) {
+        fileInput.files = event.dataTransfer.files;
+        showFile();
+      }
+    });
+
+    function showFile() {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        drop.classList.remove("has-file");
+        dropTitle.textContent = "Drop a file here";
+        dropHint.textContent = "or click to browse · PDF, Excel, Word";
+        return;
+      }
+      const size = file.size < 1024 * 1024
+        ? Math.max(1, Math.round(file.size / 1024)) + " KB"
+        : (file.size / (1024 * 1024)).toFixed(1) + " MB";
+      drop.classList.add("has-file");
+      dropTitle.textContent = file.name;
+      dropHint.textContent = size + " · ready to extract";
+    }
+
+    function clearAll() {
+      pollToken += 1;
+      fileInput.value = "";
+      showFile();
+      submit.disabled = false;
+      statusEl.innerHTML = "";
+      results.innerHTML = "";
+      preview.hidden = true;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        statusEl.innerHTML = '<p class="error">Choose a PDF, Excel, or Word file first.</p>';
+        return;
+      }
+      const token = ++pollToken;
+      submit.disabled = true;
+      preview.hidden = true;
+      results.innerHTML = "";
+      statusEl.innerHTML = "<p>Uploading…</p>";
+      const body = new FormData();
+      body.append("file", file);
+      try {
+        const response = await fetch("/api/jobs", { method: "POST", body });
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.detail || "Upload failed.");
+        }
+        poll(payload.id, token);
+      } catch (error) {
+        if (token !== pollToken) return;
+        statusEl.innerHTML = '<p class="error"></p>';
+        statusEl.querySelector(".error").textContent = error.message;
+        submit.disabled = false;
+      }
+    });
+
+    async function poll(id, token) {
+      if (token !== pollToken) return;
+      const response = await fetch("/api/jobs/" + id);
+      const job = await response.json();
+      if (token !== pollToken) return;
+      if (!response.ok) {
+        statusEl.innerHTML = '<p class="error"></p>';
+        statusEl.querySelector(".error").textContent = job.detail || "Job not found.";
+        submit.disabled = false;
+        return;
+      }
+      const total = job.pages_total || 0;
+      const done = job.pages_done || 0;
+      const percent = total ? Math.round((done / total) * 100) : (job.status === "done" ? 100 : 0);
+      statusEl.innerHTML = "";
+      const wrap = document.createElement("div");
+      const label = document.createElement("p");
+      label.className = "meta";
+      label.textContent = job.status === "done"
+        ? "Finished " + job.filename
+        : "Reading " + job.filename + " · page " + done + " of " + (total || "…");
+      const bar = document.createElement("progress");
+      bar.max = 100;
+      bar.value = percent;
+      wrap.append(label, bar);
+      if (job.error) {
+        const err = document.createElement("p");
+        err.className = "error";
+        err.textContent = job.error;
+        wrap.append(err);
+      }
+      if (job.page_errors && job.page_errors.length) {
+        const note = document.createElement("p");
+        note.className = "meta";
+        note.textContent = job.page_errors.map((item) => "Page " + item.page + ": " + item.error).join(" ");
+        wrap.append(note);
+      }
+      if (job.status === "done") {
+        const links = document.createElement("div");
+        links.className = "downloads";
+        for (const format of ["xlsx", "md", "json"]) {
+          const link = document.createElement("a");
+          link.href = "/api/jobs/" + id + "/download?format=" + format;
+          link.textContent = "Download " + format.toUpperCase();
+          if (format !== "xlsx") link.className = "secondary";
+          links.append(link);
+        }
+        wrap.append(links);
+        render(job.elements || []);
+      }
+      statusEl.append(wrap);
+      if (job.status === "queued" || job.status === "running") {
+        setTimeout(() => poll(id, token), 800);
+      } else {
+        submit.disabled = false;
+      }
+    }
+
+    function render(elements) {
+      preview.hidden = false;
+      results.innerHTML = "";
+      if (!elements.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "No text or tables were found.";
+        results.append(empty);
+        return;
+      }
+      for (const element of elements) {
+        const article = document.createElement("article");
+        if (element.type === "table") {
+          article.append(renderTable(element.rows || []));
+        } else if (element.type === "heading") {
+          const level = Math.min(Math.max(element.level || 2, 2), 4);
+          article.append(renderText("h" + level, element.text || ""));
+        } else {
+          article.append(renderText("p", element.text || ""));
+        }
+        results.append(article);
+      }
+    }
+
+    function renderText(tag, text) {
+      const holder = document.createElement("div");
+      const lines = text.split("\n");
+      const chunks = lines.length > 1 ? lines.filter((line) => line.trim()) : [text];
+      for (const line of chunks) {
+        const row = document.createElement("div");
+        row.className = "line";
+        const node = document.createElement(tag);
+        node.className = "text copyable";
+        node.textContent = line;
+        node.addEventListener("click", () => {
+          if (clickCopy.checked && line.trim()) copyText(line);
+        });
+        row.append(node);
+        if (line.trim()) row.append(copyButton("Copy", line));
+        holder.append(row);
+      }
+      return holder;
+    }
+
+    function renderTable(rows) {
+      const wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      const table = document.createElement("table");
+      const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+      rows.forEach((row, index) => {
+        const tr = document.createElement("tr");
+        const tool = document.createElement(index === 0 ? "th" : "td");
+        tool.className = "row-tool";
+        const rowText = Array.from({ length: width }, (_, col) => row[col] || "").join("\t");
+        if (rowText.trim()) tool.append(copyButton("Row", rowText));
+        tr.append(tool);
+        for (let col = 0; col < width; col += 1) {
+          const value = row[col] || "";
+          const cell = document.createElement(index === 0 ? "th" : "td");
+          const span = document.createElement("span");
+          span.className = "copyable";
+          span.textContent = value;
+          span.addEventListener("click", () => {
+            if (clickCopy.checked && value.trim()) copyText(value);
+          });
+          cell.append(span);
+          if (index === 0) {
+            const columnText = rows.map((item) => item[col] || "").filter((item) => item.trim()).join("\n");
+            if (columnText) cell.append(copyButton("Col", columnText));
+          }
+          tr.append(cell);
+        }
+        table.append(tr);
+      });
+      wrap.append(table);
+      return wrap;
+    }
+
+    function copyButton(label, text) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "copy-btn";
+      button.textContent = label;
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        copyText(text);
+      });
+      return button;
+    }
+
+    function copyText(text) {
+      const done = () => showToast("Copied");
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+        return;
+      }
+      fallbackCopy(text, done);
+    }
+
+    function fallbackCopy(text, done) {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      document.body.append(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+      done();
+    }
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1600);
+    }
+  </script>
+</body>
+</html>
